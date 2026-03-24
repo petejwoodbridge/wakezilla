@@ -159,3 +159,4 @@ Status works by pinging the IP. If a PC doesn't respond to pings even when on, c
 - **PC was hard-shutdown:** WoL only works from sleep/hibernate, not after a hard power cut
 - **Status always OFFLINE:** Check the IP is correct and that ICMP is allowed through Windows Firewall (see above)
 - **Nothing works at all:** Turn it off and on again (the router, not the PC — that's literally the opposite of the point)
+# wakezilla
