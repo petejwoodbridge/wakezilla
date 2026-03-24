@@ -1,0 +1,17 @@
+# Your real machine config — keep this local, never commit it
+machines.json
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+venv/
+
+# Temp/backup files
+assets/*_backup.png
+assets/wakezilla.icns

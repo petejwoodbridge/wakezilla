@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WakeZilla</title>
+<link rel="icon" type="image/png" href="/assets/wakezillalogo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #08000f;
+    --surface:   #110020;
+    --border:    #2a0050;
+    --pink:      #ff2d78;
+    --pink-dim:  #7a0a35;
+    --blue:      #00e5ff;
+    --blue-dim:  #004d66;
+    --amber:     #ffb347;
+    --red:       #ff3355;
+    --text:      #ff2d78;
+    --muted:     #7a2050;
+    --pixel:     'Press Start 2P', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--pixel);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+    image-rendering: pixelated;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 7px, rgba(255,45,120,0.04) 7px, rgba(255,45,120,0.04) 8px),
+      repeating-linear-gradient(90deg, transparent, transparent 7px, rgba(0,229,255,0.03) 7px, rgba(0,229,255,0.03) 8px);
+  }
+
+  /* ── HEADER ── */
+  header {
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 48px;
+    border-bottom: 2px solid var(--pink-dim);
+    padding-bottom: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .logo-img {
+    width: 140px;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 0 12px var(--pink)) drop-shadow(0 0 28px var(--blue));
+  }
+  h1 {
+    font-family: var(--pixel);
+    font-size: 22px;
+    color: var(--pink);
+    letter-spacing: 0.08em;
+    text-shadow: 3px 3px 0 var(--blue), 0 0 30px var(--pink), 0 0 60px rgba(255,45,120,0.4);
+    line-height: 1.2;
+    text-align: center;
+  }
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    background: var(--pink);
+    box-shadow: 0 0 10px var(--pink), 0 0 20px var(--blue);
+    display: inline-block;
+    margin-right: 6px;
+    animation: pulse 2s ease-in-out infinite;
+    image-rendering: pixelated;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; box-shadow: 0 0 10px var(--pink), 0 0 20px var(--blue); }
+    50%      { opacity: 0.5; box-shadow: 0 0 4px var(--pink); }
+  }
+  #clock {
+    font-family: var(--pixel);
+    font-size: 9px;
+    color: var(--blue);
+    text-shadow: 0 0 8px var(--blue);
+    letter-spacing: 0.1em;
+  }
+
+  /* ── MACHINE CARDS ── */
+  .machines {
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 2px solid var(--pink-dim);
+    padding: 24px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    background: var(--pink-dim);
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  .card:hover {
+    border-color: var(--pink);
+    box-shadow: 0 0 20px rgba(255,45,120,0.2), inset 0 0 40px rgba(255,45,120,0.03);
+  }
+  .card:hover::before {
+    background: var(--pink);
+    box-shadow: 0 0 12px var(--pink);
+  }
+
+  .card-info { flex: 1; min-width: 0; }
+  .machine-name {
+    font-family: var(--pixel);
+    font-size: 13px;
+    color: var(--pink);
+    text-shadow: 2px 2px 0 var(--blue);
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+  .machine-mac {
+    font-family: var(--pixel);
+    font-size: 8px;
+    color: var(--blue);
+    text-shadow: 0 0 6px var(--blue);
+    letter-spacing: 0.1em;
+    opacity: 0.8;
+  }
+
+  /* ── STATUS INDICATOR ── */
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .status-px {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+  }
+  .status-px.online  { background: #39ff84; box-shadow: 0 0 8px #39ff84; animation: pulse 2s ease-in-out infinite; }
+  .status-px.offline { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .status-px.unknown { background: var(--muted); }
+  .status-px.checking { background: var(--amber); box-shadow: 0 0 6px var(--amber); animation: pulse 0.8s ease-in-out infinite; }
+  .status-label {
+    font-family: var(--pixel);
+    font-size: 7px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .status-label.online  { color: #39ff84; text-shadow: 0 0 6px #39ff84; }
+  .status-label.offline { color: var(--red); }
+  .status-label.unknown { color: var(--muted); }
+  .status-label.checking { color: var(--amber); }
+
+  /* ── WAKE BUTTON ── */
+  .wake-btn {
+    font-family: var(--pixel);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--bg);
+    background: var(--pink);
+    border: none;
+    padding: 14px 20px;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.1s, box-shadow 0.15s;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+    box-shadow: 3px 3px 0 var(--blue);
+  }
+  .wake-btn:hover {
+    box-shadow: 3px 3px 0 var(--blue), 0 0 24px var(--pink), 0 0 40px rgba(0,229,255,0.3);
+    transform: translate(-1px, -1px);
+  }
+  .wake-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--blue);
+  }
+  .wake-btn.sending {
+    background: var(--amber);
+    box-shadow: 3px 3px 0 #7a4a00;
+    pointer-events: none;
+  }
+  .wake-btn.sent {
+    background: var(--pink-dim);
+    color: var(--pink);
+    box-shadow: 3px 3px 0 var(--blue-dim);
+    pointer-events: none;
+  }
+  .wake-btn.error {
+    background: var(--red);
+    color: white;
+    box-shadow: 3px 3px 0 #800;
+  }
+
+  /* ── FEEDBACK TOAST ── */
+  #toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--surface);
+    border: 2px solid var(--pink);
+    color: var(--pink);
+    font-family: var(--pixel);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    padding: 14px 24px;
+    opacity: 0;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 3px 3px 0 var(--blue), 0 0 30px rgba(255,45,120,0.3);
+    text-shadow: 1px 1px 0 var(--blue);
+  }
+  #toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+  #toast.error-toast {
+    border-color: var(--red);
+    color: var(--red);
+    text-shadow: 1px 1px 0 #800;
+    box-shadow: 3px 3px 0 #800, 0 0 30px rgba(255,51,85,0.3);
+  }
+
+  /* ── EDIT SECTION ── */
+  .section-label {
+    width: 100%;
+    max-width: 720px;
+    font-family: var(--pixel);
+    font-size: 8px;
+    letter-spacing: 0.2em;
+    color: var(--blue);
+    text-shadow: 0 0 8px var(--blue);
+    text-transform: uppercase;
+    margin: 40px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--pink-dim), transparent);
+  }
+
+  details {
+    width: 100%;
+    max-width: 720px;
+  }
+  summary {
+    font-family: var(--pixel);
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    text-transform: uppercase;
+    cursor: pointer;
+    padding: 10px 0;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before {
+    content: '►';
+    font-size: 8px;
+    color: var(--pink-dim);
+    transition: transform 0.2s, color 0.2s;
+  }
+  details[open] summary::before { transform: rotate(90deg); color: var(--pink); }
+  summary:hover { color: var(--pink); text-shadow: 1px 1px 0 var(--blue); }
+
+  .edit-area {
+    background: var(--surface);
+    border: 2px solid var(--pink-dim);
+    padding: 24px;
+    margin-top: 8px;
+    box-shadow: 3px 3px 0 var(--blue-dim);
+  }
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--pink-dim);
+    color: var(--blue);
+    font-family: var(--pixel);
+    font-size: 9px;
+    padding: 16px;
+    resize: vertical;
+    min-height: 180px;
+    outline: none;
+    line-height: 2;
+    transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: var(--pink); box-shadow: 0 0 10px rgba(255,45,120,0.2); }
+  .edit-hint {
+    font-family: var(--pixel);
+    font-size: 7px;
+    color: var(--muted);
+    margin-top: 12px;
+    line-height: 2.2;
+  }
+  .save-btn {
+    font-family: var(--pixel);
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--bg);
+    background: var(--blue);
+    border: none;
+    padding: 12px 20px;
+    cursor: pointer;
+    margin-top: 16px;
+    box-shadow: 3px 3px 0 var(--pink-dim);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  .save-btn:hover {
+    box-shadow: 3px 3px 0 var(--pink), 0 0 16px var(--blue);
+    transform: translate(-1px, -1px);
+  }
+  .save-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--pink-dim);
+  }
+
+  .kill-btn {
+    font-family: var(--pixel);
+    font-size: 7px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--red);
+    background: transparent;
+    border: 1px solid var(--red);
+    padding: 8px 14px;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 #800;
+    transition: transform 0.1s, box-shadow 0.1s, background 0.1s;
+    opacity: 0.7;
+  }
+  .kill-btn:hover {
+    background: var(--red);
+    color: var(--bg);
+    opacity: 1;
+    box-shadow: 2px 2px 0 #800, 0 0 12px var(--red);
+    transform: translate(-1px, -1px);
+  }
+  .kill-btn:active {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 #800;
+  }
+
+  footer {
+    margin-top: 64px;
+    font-family: var(--pixel);
+    font-size: 7px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-align: center;
+    line-height: 2;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="/assets/wakezillalogo.png" alt="WakeZilla" class="logo-img">
+  <h1><span class="status-dot"></span>WAKEZILLA</h1>
+  <div class="header-meta">
+    <div id="clock"></div>
+  </div>
+</header>
+
+<div class="section-label">Machines</div>
+
+<div class="machines" id="machines-list">
+  {% for machine in machines %}
+  <div class="card" id="card-{{ machine.id }}">
+    <div class="card-info">
+      <div class="machine-name">{{ machine.name }}</div>
+      <div class="machine-mac">{{ machine.mac }}</div>
+      <div class="status-badge" id="status-{{ machine.id }}">
+        <div class="status-px unknown"></div>
+        <span class="status-label unknown">{% if machine.ip %}CHECKING...{% else %}NO IP SET{% endif %}</span>
+      </div>
+    </div>
+    <button class="wake-btn" onclick="wake('{{ machine.id }}', this)">
+      ▶ WAKE
+    </button>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Edit config -->
+<details style="margin-top:32px;">
+  <summary>Edit machine config</summary>
+  <div class="edit-area">
+    <textarea id="config-editor">{{ machines | tojson(indent=2) }}</textarea>
+    <div class="edit-hint">
+      Edit the JSON above. Each machine needs: "id", "name", "mac", "broadcast"<br>
+      Add an optional "ip" field (e.g. "192.168.1.50") to enable online/offline status.<br>
+      broadcast is usually your router subnet, e.g. 192.168.1.255
+    </div>
+    <button class="save-btn" onclick="saveConfig()">💾 Save &amp; Reload</button>
+  </div>
+</details>
+
+<footer>
+  LOCALHOST:3000 ／ WAKEZILLA ／ WAKE ON LAN
+  &nbsp;&nbsp;&nbsp;
+  <button class="kill-btn" onclick="killServer()">⏻ STOP SERVER</button>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+  // Clock
+  function tick() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  }
+  tick(); setInterval(tick, 1000);
+
+  // Status polling
+  async function checkStatus(id) {
+    const badge = document.getElementById('status-' + id);
+    if (!badge) return;
+    const dot = badge.querySelector('.status-px');
+    const lbl = badge.querySelector('.status-label');
+    dot.className = 'status-px checking';
+    lbl.className = 'status-label checking';
+    lbl.textContent = 'CHECKING...';
+    try {
+      const res = await fetch('/status/' + id);
+      const data = await res.json();
+      const s = data.status; // 'online' | 'offline' | 'unknown'
+      dot.className = 'status-px ' + s;
+      lbl.className = 'status-label ' + s;
+      lbl.textContent = s === 'online' ? 'ONLINE' : s === 'offline' ? 'OFFLINE' : 'NO IP SET';
+    } catch(e) {
+      dot.className = 'status-px unknown';
+      lbl.className = 'status-label unknown';
+      lbl.textContent = 'UNKNOWN';
+    }
+  }
+
+  function checkAllStatuses() {
+    document.querySelectorAll('[id^="status-"]').forEach(el => {
+      const id = el.id.replace('status-', '');
+      checkStatus(id);
+    });
+  }
+
+  // Check on load, then every 30s
+  checkAllStatuses();
+  setInterval(checkAllStatuses, 30000);
+
+  // Wake
+  async function wake(id, btn) {
+    btn.textContent = '◌ SENDING';
+    btn.className = 'wake-btn sending';
+    try {
+      const res = await fetch(`/wake/${id}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        btn.textContent = '✓ SENT';
+        btn.className = 'wake-btn sent';
+        showToast('✓ ' + data.message, false);
+        setTimeout(() => { btn.textContent = '▶ WAKE'; btn.className = 'wake-btn'; }, 4000);
+        setTimeout(() => checkStatus(id), 15000);
+        setTimeout(() => checkStatus(id), 30000);
+      } else {
+        btn.textContent = '✗ ERROR';
+        btn.className = 'wake-btn error';
+        showToast('✗ ' + data.error, true);
+        setTimeout(() => { btn.textContent = '▶ WAKE'; btn.className = 'wake-btn'; }, 3000);
+      }
+    } catch(e) {
+      btn.textContent = '✗ ERROR';
+      btn.className = 'wake-btn error';
+      showToast('✗ Network error', true);
+      setTimeout(() => { btn.textContent = '▶ WAKE'; btn.className = 'wake-btn'; }, 3000);
+    }
+  }
+
+  // Toast
+  let toastTimer;
+  function showToast(msg, isError) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'show' + (isError ? ' error-toast' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = ''; }, 3500);
+  }
+
+  // Kill server
+  async function killServer() {
+    if (!confirm('Stop the WakeZilla server?')) return;
+    try {
+      await fetch('/shutdown', { method: 'POST' });
+    } catch(e) { /* server closed the connection — expected */ }
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:\'Press Start 2P\',monospace;font-size:13px;color:#ff2d78;text-shadow:2px 2px 0 #00e5ff;">SERVER STOPPED</div>';
+  }
+
+  // Save config
+  async function saveConfig() {
+    try {
+      const raw = document.getElementById('config-editor').value;
+      const parsed = JSON.parse(raw);
+      const res = await fetch('/machines', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(parsed)
+      });
+      const data = await res.json();
+      if (data.success) { showToast('✓ Saved — reloading...', false); setTimeout(() => location.reload(), 1000); }
+    } catch(e) {
+      showToast('✗ Invalid JSON', true);
+    }
+  }
+</script>
+</body>
+</html>

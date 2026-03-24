@@ -1,0 +1,16 @@
+[
+  {
+    "id": "gaming-pc",
+    "name": "Gaming PC",
+    "mac": "AA:BB:CC:DD:EE:FF",
+    "broadcast": "192.168.1.255",
+    "ip": "192.168.1.50"
+  },
+  {
+    "id": "work-pc",
+    "name": "Work PC",
+    "mac": "11:22:33:44:55:66",
+    "broadcast": "192.168.1.255",
+    "ip": "192.168.1.51"
+  }
+]
