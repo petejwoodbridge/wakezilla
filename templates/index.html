@@ -256,6 +256,15 @@
   }
   .plug-btn.busy { border-color: var(--amber); color: var(--amber); pointer-events: none; }
   .restart-btn { border-color: var(--amber); color: var(--amber); box-shadow: 3px 3px 0 #7a4a00; }
+  .plug-btn:disabled, .plug-btn.offline {
+    border-color: var(--muted);
+    color: var(--muted);
+    text-shadow: none;
+    box-shadow: none;
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+  }
 
   /* ── FEEDBACK TOAST ── */
   #toast {
@@ -535,9 +544,17 @@
     const btn = document.getElementById('plug-' + id);
     if (!btn) return;
     plugState[id] = state;
+    const offline = state !== true && state !== false;
     if (state === true)       { btn.textContent = '⏻ PLUG ON';  btn.className = 'plug-btn on'; }
     else if (state === false) { btn.textContent = '⏻ PLUG OFF'; btn.className = 'plug-btn off'; }
-    else                      { btn.textContent = '⏻ PLUG ??';  btn.className = 'plug-btn'; }
+    else                      { btn.textContent = '✗ PLUG OFFLINE'; btn.className = 'plug-btn offline'; }
+    btn.disabled = offline;
+    btn.title = offline ? "Can't reach the Shelly plug — check it's plugged in and on Wi-Fi" : '';
+    const cycle = document.getElementById('cycle-' + id);
+    if (cycle && !cycle.classList.contains('busy')) {
+      cycle.disabled = offline;
+      cycle.title = offline ? 'Plug offline — restart unavailable' : '';
+    }
   }
 
   async function checkPlug(id) {
