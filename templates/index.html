@@ -218,6 +218,45 @@
     box-shadow: 3px 3px 0 #800;
   }
 
+  /* ── SHELLY PLUG BUTTON ── */
+  .card-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 28px;
+    flex-shrink: 0;
+  }
+  .plug-btn {
+    font-family: var(--pixel);
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: transparent;
+    border: 2px solid var(--muted);
+    color: var(--muted);
+    padding: 10px 14px;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 var(--border);
+    transition: transform 0.1s, box-shadow 0.15s;
+  }
+  .plug-btn:hover { transform: translate(-1px, -1px); }
+  .plug-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--border); }
+  .plug-btn.on {
+    border-color: #39ff84;
+    color: #39ff84;
+    text-shadow: 0 0 6px #39ff84;
+    box-shadow: 3px 3px 0 #0b5a2c;
+  }
+  .plug-btn.off {
+    border-color: var(--red);
+    color: var(--red);
+    box-shadow: 3px 3px 0 #800;
+  }
+  .plug-btn.busy { border-color: var(--amber); color: var(--amber); pointer-events: none; }
+  .restart-btn { border-color: var(--amber); color: var(--amber); box-shadow: 3px 3px 0 #7a4a00; }
+
   /* ── FEEDBACK TOAST ── */
   #toast {
     position: fixed;
@@ -411,9 +450,19 @@
         <span class="status-label unknown">{% if machine.ip %}CHECKING...{% else %}NO IP SET{% endif %}</span>
       </div>
     </div>
-    <button class="wake-btn" onclick="wake('{{ machine.id }}', this)">
-      ▶ WAKE
-    </button>
+    <div class="card-actions">
+      <button class="wake-btn" onclick="wake('{{ machine.id }}', this)">
+        ▶ WAKE
+      </button>
+      {% if machine.shelly %}
+      <button class="plug-btn" id="plug-{{ machine.id }}" data-id="{{ machine.id }}" onclick="togglePlug('{{ machine.id }}')">
+        ⏻ PLUG …
+      </button>
+      <button class="plug-btn restart-btn" id="cycle-{{ machine.id }}" onclick="powerCycle('{{ machine.id }}', this)">
+        ↻ RESTART
+      </button>
+      {% endif %}
+    </div>
   </div>
   {% endfor %}
 </div>
@@ -426,6 +475,7 @@
     <div class="edit-hint">
       Edit the JSON above. Each machine needs: "id", "name", "mac", "broadcast"<br>
       Add an optional "ip" field (e.g. "192.168.1.50") to enable online/offline status.<br>
+      Add an optional "shelly" field with a Shelly plug's IP to get a power ON/OFF button.<br>
       broadcast is usually your router subnet, e.g. 192.168.1.255
     </div>
     <button class="save-btn" onclick="saveConfig()">💾 Save &amp; Reload</button>
@@ -479,9 +529,86 @@
     });
   }
 
+  // Shelly plug
+  const plugState = {};
+  function renderPlug(id, state) {
+    const btn = document.getElementById('plug-' + id);
+    if (!btn) return;
+    plugState[id] = state;
+    if (state === true)       { btn.textContent = '⏻ PLUG ON';  btn.className = 'plug-btn on'; }
+    else if (state === false) { btn.textContent = '⏻ PLUG OFF'; btn.className = 'plug-btn off'; }
+    else                      { btn.textContent = '⏻ PLUG ??';  btn.className = 'plug-btn'; }
+  }
+
+  async function checkPlug(id) {
+    try {
+      const res = await fetch('/plug/' + id);
+      const data = await res.json();
+      renderPlug(id, data.success ? data.on : null);
+    } catch(e) { renderPlug(id, null); }
+  }
+
+  function checkAllPlugs() {
+    document.querySelectorAll('.plug-btn[data-id]').forEach(b => checkPlug(b.dataset.id));
+  }
+
+  async function togglePlug(id) {
+    const turnOn = plugState[id] !== true;
+    if (!turnOn && !confirm('Cut power to this machine? Shut it down first if it is running.')) return;
+    const btn = document.getElementById('plug-' + id);
+    btn.textContent = '◌ ' + (turnOn ? 'ON…' : 'OFF…');
+    btn.className = 'plug-btn busy';
+    try {
+      const res = await fetch('/plug/' + id, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({on: turnOn})
+      });
+      const data = await res.json();
+      if (data.success) {
+        renderPlug(id, data.on);
+        showToast('✓ ' + data.message, false);
+        if (data.on) { setTimeout(() => checkStatus(id), 30000); setTimeout(() => checkStatus(id), 60000); }
+        else         { setTimeout(() => checkStatus(id), 5000); }
+      } else {
+        showToast('✗ ' + data.error, true);
+        checkPlug(id);
+      }
+    } catch(e) {
+      showToast('✗ Network error', true);
+      checkPlug(id);
+    }
+  }
+
+  async function powerCycle(id, btn) {
+    if (!confirm('Force restart? This cuts power for 10 seconds, then turns it back on. Only use it if the PC is frozen.')) return;
+    btn.textContent = '◌ CYCLING';
+    btn.className = 'plug-btn restart-btn busy';
+    try {
+      const res = await fetch('/plug/' + id + '/cycle', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        showToast('✓ ' + data.message, false);
+        renderPlug(id, false);
+        const back = (data.off_seconds + 2) * 1000;
+        setTimeout(() => checkPlug(id), back);
+        setTimeout(() => { btn.textContent = '↻ RESTART'; btn.className = 'plug-btn restart-btn'; }, back);
+        setTimeout(() => checkStatus(id), 60000);
+        setTimeout(() => checkStatus(id), 90000);
+      } else {
+        showToast('✗ ' + data.error, true);
+        btn.textContent = '↻ RESTART'; btn.className = 'plug-btn restart-btn';
+      }
+    } catch(e) {
+      showToast('✗ Network error', true);
+      btn.textContent = '↻ RESTART'; btn.className = 'plug-btn restart-btn';
+    }
+  }
+
   // Check on load, then every 30s
   checkAllStatuses();
-  setInterval(checkAllStatuses, 30000);
+  checkAllPlugs();
+  setInterval(() => { checkAllStatuses(); checkAllPlugs(); }, 30000);
 
   // Wake
   async function wake(id, btn) {

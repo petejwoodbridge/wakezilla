@@ -48,6 +48,44 @@ def send_magic_packet(mac_address: str, broadcast: str = "255.255.255.255", port
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.sendto(magic_packet, (broadcast, port))
 
+# ─── SHELLY SMART PLUG ───────────────────────────────────────────────────────
+# Talks to the plug's local HTTP API. Gen1 plugs use /relay/0, Gen2+ (Plus,
+# Pro, Gen3, Gen4) use the RPC API. The generation is detected once per IP.
+_shelly_gen_cache = {}
+
+def _shelly_get_json(ip: str, path: str):
+    import urllib.request
+    host = ip.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
+    with urllib.request.urlopen(f"http://{host}{path}", timeout=3) as r:
+        return json.loads(r.read().decode())
+
+def _shelly_gen(ip: str) -> int:
+    if ip not in _shelly_gen_cache:
+        info = _shelly_get_json(ip, "/shelly")
+        _shelly_gen_cache[ip] = int(info.get("gen", 1))
+    return _shelly_gen_cache[ip]
+
+def shelly_get_state(ip: str) -> bool:
+    if _shelly_gen(ip) >= 2:
+        return bool(_shelly_get_json(ip, "/rpc/Switch.GetStatus?id=0")["output"])
+    return bool(_shelly_get_json(ip, "/relay/0")["ison"])
+
+def shelly_set_state(ip: str, on: bool) -> bool:
+    if _shelly_gen(ip) >= 2:
+        _shelly_get_json(ip, f"/rpc/Switch.Set?id=0&on={'true' if on else 'false'}")
+        return shelly_get_state(ip)
+    return bool(_shelly_get_json(ip, f"/relay/0?turn={'on' if on else 'off'}")["ison"])
+
+def shelly_power_cycle(ip: str, off_seconds: int) -> None:
+    """Turn off, and have the plug itself turn back on after off_seconds."""
+    if _shelly_gen(ip) >= 2:
+        _shelly_get_json(ip, f"/rpc/Switch.Set?id=0&on=false&toggle_after={off_seconds}")
+    else:
+        _shelly_get_json(ip, f"/relay/0?turn=off&timer={off_seconds}")
+
+def _find_machine(machine_id):
+    return next((m for m in load_machines() if m["id"] == machine_id), None)
+
 # ─── ROUTES ──────────────────────────────────────────────────────────────────
 @app.route("/assets/<path:filename>")
 def assets(filename):
@@ -95,6 +133,56 @@ def wake(machine_id):
         return jsonify({"success": True, "message": f"Magic packet sent to {machine['name']}"})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
+
+@app.route("/plug/<machine_id>", methods=["GET"])
+def plug_status(machine_id):
+    machine = _find_machine(machine_id)
+    if not machine or not machine.get("shelly", "").strip():
+        return jsonify({"success": False, "error": "No Shelly plug configured"}), 404
+    try:
+        return jsonify({"success": True, "on": shelly_get_state(machine["shelly"].strip())})
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Plug unreachable: {e}"}), 502
+
+@app.route("/plug/<machine_id>", methods=["POST"])
+def plug_set(machine_id):
+    machine = _find_machine(machine_id)
+    if not machine or not machine.get("shelly", "").strip():
+        return jsonify({"success": False, "error": "No Shelly plug configured"}), 404
+    want_on = bool((request.get_json(silent=True) or {}).get("on"))
+    try:
+        on = shelly_set_state(machine["shelly"].strip(), want_on)
+        return jsonify({"success": True, "on": on,
+                        "message": f"{machine['name']} plug {'ON' if on else 'OFF'}"})
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Plug unreachable: {e}"}), 502
+
+POWER_CYCLE_OFF_SECONDS = 10
+
+@app.route("/plug/<machine_id>/cycle", methods=["POST"])
+def plug_cycle(machine_id):
+    machine = _find_machine(machine_id)
+    if not machine or not machine.get("shelly", "").strip():
+        return jsonify({"success": False, "error": "No Shelly plug configured"}), 404
+    try:
+        shelly_power_cycle(machine["shelly"].strip(), POWER_CYCLE_OFF_SECONDS)
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Plug unreachable: {e}"}), 502
+
+    # Fallback in case the BIOS doesn't power on after AC loss: send a WoL
+    # packet shortly after the plug comes back on.
+    if machine.get("mac"):
+        def _wake_later():
+            import time
+            time.sleep(POWER_CYCLE_OFF_SECONDS + 20)
+            try:
+                send_magic_packet(machine["mac"], machine.get("broadcast", "255.255.255.255"))
+            except Exception:
+                pass
+        threading.Thread(target=_wake_later, daemon=True).start()
+
+    return jsonify({"success": True, "off_seconds": POWER_CYCLE_OFF_SECONDS,
+                    "message": f"{machine['name']} power cycling ({POWER_CYCLE_OFF_SECONDS}s off)"})
 
 @app.route("/machines", methods=["GET"])
 def get_machines():

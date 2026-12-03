@@ -150,6 +150,26 @@ Status works by pinging the IP. If a PC doesn't respond to pings even when on, c
 2. Go to **Inbound Rules**
 3. Enable **File and Printer Sharing (Echo Request – ICMPv4-In)** for the **Private** profile
 
+## Shelly smart plug (optional)
+
+Add a `"shelly"` field with the plug's IP to a machine and its card gets a **⏻ PLUG ON/OFF** button:
+
+```json
+{
+  "id": "work-pc",
+  "name": "Work PC",
+  "mac": "11:22:33:44:55:66",
+  "broadcast": "192.168.1.255",
+  "ip": "192.168.1.51",
+  "shelly": "192.168.1.60"
+}
+```
+
+- Works with Gen1 and Gen2+ Shelly plugs over the local network. No cloud is needed. The plug must not have a password set.
+- Turning the plug **off cuts power instantly**. Shut the PC down first.
+- To make the PC boot when the plug turns **on**, set **Restore on AC Power Loss → Power On** in the BIOS.
+- Give the plug a reserved IP in your router so the address never changes.
+
 ## Troubleshooting
 
 *Even Godzilla has off days.*
