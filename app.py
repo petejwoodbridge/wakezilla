@@ -111,11 +111,14 @@ def status(machine_id):
     if not ip:
         return jsonify({"status": "unknown"})
     try:
+        # Up to 3 pings over 3s, stopping at the first reply (-o), so a single
+        # dropped or slow reply (Wi-Fi power saving, waking NIC) doesn't
+        # flip the machine to OFFLINE.
         result = subprocess.run(
-            ["ping", "-c", "1", "-t", "1", ip],
+            ["ping", "-c", "3", "-o", "-t", "3", ip],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=3
+            timeout=5
         )
         online = result.returncode == 0
     except (subprocess.TimeoutExpired, Exception):
